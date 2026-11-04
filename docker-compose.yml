@@ -1,0 +1,55 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: soundloc
+      POSTGRES_USER: soundloc
+      POSTGRES_PASSWORD: soundloc
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U soundloc"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  backend:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/soundloc
+      SPRING_DATASOURCE_USERNAME: soundloc
+      SPRING_DATASOURCE_PASSWORD: soundloc
+      SOUNDLOC_MEDIA_DIR: /media/clips
+      SOUNDLOC_MANIFEST: /media/manifest.yml
+      SOUNDLOC_CORS_ORIGINS: http://localhost:5173,http://localhost:8081
+      SOUNDLOC_IMPORT_ENABLED: ${SOUNDLOC_IMPORT_ENABLED:-false}
+      SOUNDLOC_DEV_SEED: ${SOUNDLOC_DEV_SEED:-false}
+      SOUNDLOC_JWT_SECRET: ${SOUNDLOC_JWT_SECRET:-change-me-in-production-please-use-a-long-random-secret-value}
+      SOUNDLOC_JWT_TTL_DAYS: ${SOUNDLOC_JWT_TTL_DAYS:-30}
+      SOUNDLOC_MAP_TILES_DIR: ${SOUNDLOC_MAP_TILES_DIR:-/media/tiles}
+      SOUNDLOC_MAP_TILE_URL: ${SOUNDLOC_MAP_TILE_URL:-}
+      SOUNDLOC_MAP_ATTRIBUTION: ${SOUNDLOC_MAP_ATTRIBUTION:-}
+      SOUNDLOC_MAP_MAX_ZOOM: ${SOUNDLOC_MAP_MAX_ZOOM:-19}
+      SOUNDLOC_TRACING_SAMPLING: ${SOUNDLOC_TRACING_SAMPLING:-0.0}
+      SOUNDLOC_OTLP_METRICS_ENABLED: ${SOUNDLOC_OTLP_METRICS_ENABLED:-false}
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-http://localhost:4318/v1/traces}
+      OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: ${OTEL_EXPORTER_OTLP_METRICS_ENDPOINT:-http://localhost:4318/v1/metrics}
+    volumes:
+      - ./data:/media:ro
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "8081:80"
+
+volumes:
+  db-data:

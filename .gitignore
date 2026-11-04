@@ -1,0 +1,29 @@
+# Java / Maven
+backend/target/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+
+# Node / Vite
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Environment
+.env
+.env.local
+
+# Media: large audio binaries are not tracked. Keep the manifest, ignore the audio.
+data/clips/*
+!data/clips/.gitkeep
+!data/clips/.gitkeep.md
+
+# Self-hosted map tiles are large; keep the directory, ignore the tiles
+data/tiles/*
+!data/tiles/.gitkeep
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store

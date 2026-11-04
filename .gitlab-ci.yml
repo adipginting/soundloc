@@ -1,0 +1,103 @@
+stages:
+  - build
+  - test
+  - package
+
+variables:
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+  MAVEN_CLI_OPTS: "-B -ntp"
+  # dind exposes the daemon on plain TCP unless a TLS cert dir is set.
+  DOCKER_TLS_CERTDIR: ""
+
+default:
+  interruptible: true
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+
+.maven-cache: &maven-cache
+  key:
+    files:
+      - backend/pom.xml
+    prefix: maven
+  paths:
+    - .m2/repository/
+
+.npm-cache: &npm-cache
+  key:
+    files:
+      - frontend/package-lock.json
+    prefix: npm
+  paths:
+    - frontend/node_modules/
+
+backend:build:
+  stage: build
+  image: maven:3.9-eclipse-temurin-21
+  cache: *maven-cache
+  script:
+    - cd backend
+    - mvn $MAVEN_CLI_OPTS -DskipTests package
+  artifacts:
+    paths:
+      - backend/target/*.jar
+    expire_in: 1 week
+
+backend:test:
+  stage: test
+  image: maven:3.9-eclipse-temurin-21
+  cache: *maven-cache
+  services:
+    - name: docker:27-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    # Let Testcontainers publish/reach ports through the dind service.
+    TESTCONTAINERS_HOST_OVERRIDE: docker
+  script:
+    - cd backend
+    - |
+      if [ "$SKIP_IT" = "true" ]; then
+        mvn $MAVEN_CLI_OPTS -DskipITs verify
+      else
+        mvn $MAVEN_CLI_OPTS verify
+      fi
+
+frontend:build:
+  stage: build
+  image: node:22-alpine
+  cache: *npm-cache
+  script:
+    - cd frontend
+    - npm ci
+    - npm test
+    - npm run build
+  artifacts:
+    paths:
+      - frontend/dist/
+    expire_in: 1 week
+
+publish:dockerhub:
+  stage: package
+  image: docker:27
+  services:
+    - name: docker:27-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+  script:
+    - NAMESPACE="${DOCKERHUB_NAMESPACE:-$DOCKERHUB_USERNAME}"
+    - TAG="${CI_COMMIT_TAG:-latest}"
+    - echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+    - docker build -t "$NAMESPACE/soundloc-backend:$TAG" -t "$NAMESPACE/soundloc-backend:$CI_COMMIT_SHORT_SHA" backend
+    - docker push "$NAMESPACE/soundloc-backend:$TAG"
+    - docker push "$NAMESPACE/soundloc-backend:$CI_COMMIT_SHORT_SHA"
+    - docker build -t "$NAMESPACE/soundloc-frontend:$TAG" -t "$NAMESPACE/soundloc-frontend:$CI_COMMIT_SHORT_SHA" frontend
+    - docker push "$NAMESPACE/soundloc-frontend:$TAG"
+    - docker push "$NAMESPACE/soundloc-frontend:$CI_COMMIT_SHORT_SHA"
