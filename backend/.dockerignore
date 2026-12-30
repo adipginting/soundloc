@@ -1,4 +1,5 @@
-target/
-.mvn/
+node_modules/
+dist/
+coverage/
 *.iml
 .idea/

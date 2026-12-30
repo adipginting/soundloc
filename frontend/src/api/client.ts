@@ -14,13 +14,16 @@ import type {
 const DEVICE_ID_KEY = 'soundloc.deviceId'
 const TOKEN_KEY = 'soundloc.token'
 
-let authToken: string | null = localStorage.getItem(TOKEN_KEY)
+const storage = (): Storage | null => (typeof localStorage === 'undefined' ? null : localStorage)
+
+let authToken: string | null = storage()?.getItem(TOKEN_KEY) ?? null
 
 export function getDeviceId(): string {
-  let id = localStorage.getItem(DEVICE_ID_KEY)
+  const store = storage()
+  let id = store?.getItem(DEVICE_ID_KEY) ?? null
   if (!id) {
     id = crypto.randomUUID()
-    localStorage.setItem(DEVICE_ID_KEY, id)
+    store?.setItem(DEVICE_ID_KEY, id)
   }
   return id
 }
@@ -32,9 +35,9 @@ export function getAuthToken(): string | null {
 export function setAuthToken(token: string | null): void {
   authToken = token
   if (token) {
-    localStorage.setItem(TOKEN_KEY, token)
+    storage()?.setItem(TOKEN_KEY, token)
   } else {
-    localStorage.removeItem(TOKEN_KEY)
+    storage()?.removeItem(TOKEN_KEY)
   }
 }
 

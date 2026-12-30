@@ -1,14 +1,19 @@
 # ---- build ----
-FROM maven:3.9-eclipse-temurin-21 AS build
-WORKDIR /workspace
-COPY pom.xml .
-RUN mvn -q -B dependency:go-offline
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json* ./
+RUN npm ci
+COPY tsconfig.json ./
 COPY src ./src
-RUN mvn -q -B -DskipTests package
+RUN npm run build && npm prune --omit=dev
 
 # ---- run ----
-FROM eclipse-temurin:21-jre
+FROM node:22-alpine
 WORKDIR /app
-COPY --from=build /workspace/target/*.jar app.jar
+ENV NODE_ENV=production
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/package.json ./package.json
+COPY sql ./sql
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+CMD ["node", "dist/main.js"]
