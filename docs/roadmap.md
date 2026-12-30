@@ -11,7 +11,7 @@
 - [x] Real-time head-to-head rooms (WebSocket, 2–4 players)
 - [x] Multiplayer hardening: reconnect (token + grace + state resync), rematch, reaper
 - [x] Shareable result page (`/share/:sessionId`) with spoiler gate
-- [x] Backend integration tests (Testcontainers Postgres, 16 tests)
+- [x] Backend integration tests (PostgreSQL container, 25 tests)
 - [x] Frontend Vitest suite (19 tests)
 - [x] CI/CD: GitLab + GitHub Actions → Docker Hub
 - [x] Observability: OTel tracing, Prometheus metrics, pino, compose stack

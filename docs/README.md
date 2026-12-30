@@ -9,7 +9,7 @@ This `docs/` folder is the hand-off context for picking the project up after a p
 
 | Area | State |
 | --- | --- |
-| Backend build / tests | `mvn verify` → **16/16 integration tests pass** (Testcontainers Postgres) |
+| Backend build / tests | `npm test` → **25/25 pass** (unit + integration against PostgreSQL) |
 | Frontend build / tests | `npm test` → **19/19 pass**; `npm run build` clean |
 | Git | repo initialised on `main`, **zero commits** — nothing has been committed |
 | Penpot design | project `soundloc`, 5 screens (see `design.md`) |
@@ -33,20 +33,18 @@ This `docs/` folder is the hand-off context for picking the project up after a p
 
 ```bash
 # 1. Backend (needs Docker for the integration tests)
-cd backend && mvn verify
+cd backend && npm ci && npm test && npm run build
 
 # 2. Frontend
-cd frontend && npm ci && npm test && npm run build
+cd ../frontend && npm ci && npm test && npm run build
 
 # 3. Playable locally, no real audio needed
 cd .. && SOUNDLOC_DEV_SEED=true docker compose up --build   # http://localhost:8081
 ```
 
-If `mvn verify` cannot find Docker on a newer daemon, use
-`mvn verify -Dtestcontainers.docker.api.version=1.41` (see `development.md`).
-
 ## What exists today
 
+- Node.js + TypeScript backend (Fastify, PostgreSQL) and Vue 3 + TypeScript frontend.
 - Classic games (5 rounds, pin-drop, distance scoring), the daily shared challenge, and
   live head-to-head rooms over WebSocket.
 - Anonymous play + optional accounts (JWT), a profile page, daily + all-time leaderboards.

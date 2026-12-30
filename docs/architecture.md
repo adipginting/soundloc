@@ -2,9 +2,9 @@
 
 ## Stack
 
-- **Backend:** Java 21, Spring Boot 3.3.4, Maven, Spring Web, Spring Data JPA,
-  Spring Security (JWT), Spring WebSocket, Flyway, PostgreSQL 16, Micrometer/OTel,
-  springdoc-free (no OpenAPI yet).
+- **Backend:** Node.js 22, TypeScript, Fastify, PostgreSQL 16 (`pg`), SQL migrations
+  (`backend/sql`), JWT (HS256, `jsonwebtoken`), scrypt password hashing,
+  `@fastify/websocket` multiplayer, Prometheus metrics (`prom-client`), pino logs.
 - **Frontend:** Vue 3 + TypeScript, Vite, Pinia, Vue Router, Leaflet (OSM tiles),
   pino (browser logging), Vitest.
 - **Infra:** Docker Compose (db, backend, frontend), an observability overlay, and CI
@@ -19,7 +19,7 @@ client before a guess is submitted, and all scoring is computed server-side. The
 ## Repository layout
 
 ```
-backend/      Spring Boot API
+backend/      Node.js + TypeScript API (Fastify)
 frontend/     Vue 3 SPA
 data/         manifest.yml + clips/ + tiles/ (audio and tiles are gitignored)
 observability/ OTel collector, Prometheus, Grafana provisioning
@@ -28,21 +28,22 @@ docker-compose.yml
 docker-compose.observability.yml
 ```
 
-## Backend packages (`dev.soundloc`)
+## Backend modules (`backend/src`)
 
-| Package | Responsibility |
+| Folder | Responsibility |
 | --- | --- |
-| `clip` | `Clip` entity + repository (recording + true coordinates) |
-| `game` | Sessions, rounds, scoring, classic + daily + leaderboards, `ClipViewMapper` |
-| `user` | Accounts, profile stats |
-| `auth` | JWT issue/verify, auth filter, register/login |
-| `multiplayer` | In-memory rooms + WebSocket handler |
-| `content` | Manifest importer + synthetic dev seeder |
-| `config` | Properties, Security, Web (media/tile resource handlers) |
-| `common` | Health, runtime config, telemetry ingest, error handler |
-| `geo` | Haversine distance |
+| `clip/` | `Clip` types + repository (recording + true coordinates) |
+| `game/` | Sessions, rounds, scoring, classic + daily + leaderboards, view mapping |
+| `user/` | Accounts, profile stats |
+| `auth/` | JWT issue/verify, auth helpers, scrypt passwords, register/login |
+| `multiplayer/` | In-memory rooms + WebSocket handler |
+| `content/` | Manifest importer + synthetic dev seeder |
+| `config/` | Env properties, PostgreSQL pool + SQL migration runner |
+| `common/` | HTTP errors + validation error handler |
+| `geo/` | Haversine distance |
+| `telemetry.ts` | Health, Prometheus metrics, browser log ingest |
 
-## Data model (Flyway)
+## Data model (SQL migrations)
 
 - `V1__init.sql`: `clips`, `game_sessions`, `rounds`.
 - `V2__daily_challenge.sql`: `game_sessions.mode`, `daily_date`; per-device daily uniqueness.
@@ -56,9 +57,11 @@ Key entities:
 - `GameSession` — device id, optional user id, `mode` (CLASSIC/DAILY), optional
   `daily_date`, `status`, `total_score`, timestamps.
 - `Round` — session, clip, index, guess lat/lon, distance, score, answered-at.
-- `User` — email (unique, case-insensitive), display name, BCrypt hash.
+- `User` — email (unique, case-insensitive), display name, scrypt hash.
 
-`hibernate.ddl-auto=validate`; schema is owned by Flyway.
+The schema is owned by the SQL files in `backend/sql/` (`V1__init.sql`,
+`V2__daily_challenge.sql`, `V3__accounts.sql`), applied at startup and tracked in
+`schema_migrations`.
 
 ## Scoring
 
@@ -67,7 +70,7 @@ points = round(maxRoundPoints * exp(-distanceKm / scoreScaleKm))
 ```
 
 Defaults: `maxRoundPoints = 5000`, `scoreScaleKm = 1500`, `roundsPerGame = 5`
-(`soundloc.*` in `application.yml`).
+(environment variables read by `backend/src/config/properties.ts`).
 
 ## HTTP API
 
@@ -87,7 +90,7 @@ Defaults: `maxRoundPoints = 5000`, `scoreScaleKm = 1500`, `roundsPerGame = 5`
 | POST | `/api/telemetry/logs` | – | browser log ingest (untrusted) |
 | GET | `/media/{file}` | – | audio (HTTP range supported) |
 | GET | `/tiles/{z}/{x}/{y}.png` | – | optional self-hosted tiles |
-| GET | `/actuator/{health,metrics,prometheus}` | – | ops endpoints |
+| GET | `/actuator/{health,prometheus}` | – | ops endpoints |
 
 Optional header `X-Device-Id` scopes anonymous play. A valid
 `Authorization: Bearer <jwt>` attributes new games to the account.

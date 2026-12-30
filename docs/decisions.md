@@ -11,7 +11,7 @@ and can be revisited.
 | 2 | Curated Creative Commons field recordings with known coordinates; **no user uploads** for the MVP. |
 | 3 | Single-player MVP, designed so async play drops in cheaply. |
 | 4 | FOSS, self-hostable, portfolio-grade; no accounts required to play. |
-| 5 | Docker Compose distribution; static frontend + Spring Boot API. |
+| 5 | Docker Compose distribution; static frontend + API backend. |
 | 6 | Leaflet + OpenStreetMap raster tiles (no API key). |
 
 ## Architecture (grilling round 2)
@@ -20,14 +20,14 @@ and can be revisited.
 | --- | --- |
 | 1 | Backend is the sole authority; coordinates never reach the client before a guess. |
 | 2 | Audio as pre-encoded files on a media volume, served with HTTP range support (not DB blobs). |
-| 3 | PostgreSQL + Flyway (not SQLite). |
-| 4 | Monorepo: `backend/` (Maven) + `frontend/` (Vite + Vue 3 + TypeScript + Pinia + Router). |
+| 3 | PostgreSQL + versioned SQL migrations (not SQLite). |
+| 4 | Monorepo: `backend/` + `frontend/` (Vite + Vue 3 + TypeScript + Pinia + Router). |
 | 5 | Anonymous play with a device id; *assumed* accounts are optional and nullable-`user_id`-ready. |
 | 6 | Manifest + importer CLI for content (not manual inserts / admin UI / Freesound sync). |
 
 ## Later decisions
 
-- **Auth:** local email + password (BCrypt), stateless **HS256 JWT**, token in
+- **Auth:** local email + password (scrypt), stateless **HS256 JWT**, token in
   `localStorage`. Chosen for simplicity across a separately-served SPA; documented as a
   trade-off.
 - **Daily challenge:** deterministic clip selection seeded by the UTC date; idempotent per
@@ -38,13 +38,15 @@ and can be revisited.
   scheduled reaper. Only *connected* players gate round advance.
 - **Observability:** self-hosted compose overlay (Collector + Jaeger + Prometheus +
   Grafana); tracing off by default; browser logs via pino into the backend.
-- **JSON logs:** added after observability, `json` Spring profile with `traceId`/`spanId`.
+- **Backend in TypeScript:** the Java/Spring Boot API was ported to Node.js + TypeScript
+  (Fastify, `pg`, `jsonwebtoken`, `@fastify/websocket`) so the whole stack is TS. APIs,
+  schema and WS protocol are unchanged.
+- **JSON logs:** structured logs via pino with `LOG_JSON=true`.
 - **CI/CD:** the repo lives on a **local GitLab**; also target **GitHub Actions**; images
   publish to **Docker Hub**.
 - **Map tiles:** runtime-configurable via `GET /api/config` with an OSM fallback and an
   optional `/tiles/**` local source.
-- **Testcontainers:** pinned `api.version=1.43` because the local daemon (Docker 29)
-  rejects 1.32. Overridable with `-Dtestcontainers.docker.api.version`.
+
 
 ## Assumptions to confirm later
 

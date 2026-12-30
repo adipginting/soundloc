@@ -4,8 +4,6 @@ stages:
   - package
 
 variables:
-  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
-  MAVEN_CLI_OPTS: "-B -ntp"
   # dind exposes the daemon on plain TCP unless a TLS cert dir is set.
   DOCKER_TLS_CERTDIR: ""
 
@@ -18,14 +16,6 @@ workflow:
     - if: '$CI_COMMIT_BRANCH'
     - if: '$CI_COMMIT_TAG'
 
-.maven-cache: &maven-cache
-  key:
-    files:
-      - backend/pom.xml
-    prefix: maven
-  paths:
-    - .m2/repository/
-
 .npm-cache: &npm-cache
   key:
     files:
@@ -36,34 +26,32 @@ workflow:
 
 backend:build:
   stage: build
-  image: maven:3.9-eclipse-temurin-21
-  cache: *maven-cache
+  image: node:22-alpine
   script:
     - cd backend
-    - mvn $MAVEN_CLI_OPTS -DskipTests package
+    - npm ci
+    - npm run build
   artifacts:
     paths:
-      - backend/target/*.jar
+      - backend/dist/
     expire_in: 1 week
 
 backend:test:
   stage: test
-  image: maven:3.9-eclipse-temurin-21
-  cache: *maven-cache
+  image: node:22-alpine
   services:
     - name: docker:27-dind
       alias: docker
   variables:
     DOCKER_HOST: tcp://docker:2375
-    # Let Testcontainers publish/reach ports through the dind service.
-    TESTCONTAINERS_HOST_OVERRIDE: docker
   script:
     - cd backend
+    - npm ci
     - |
       if [ "$SKIP_IT" = "true" ]; then
-        mvn $MAVEN_CLI_OPTS -DskipITs verify
+        npx vitest run src/unit.test.ts
       else
-        mvn $MAVEN_CLI_OPTS verify
+        npm test
       fi
 
 frontend:build:

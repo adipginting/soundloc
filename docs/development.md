@@ -2,35 +2,27 @@
 
 ## Prerequisites
 
-- Java 21, Maven 3.9+
 - Node 22 + npm 10+
-- Docker (for PostgreSQL via Compose and for Testcontainers integration tests)
+- Docker (for PostgreSQL via Compose and for the integration test container)
 
 ## Backend
 
 ```bash
 docker compose up -d db          # PostgreSQL on :5432
 cd backend
-mvn spring-boot:run              # :8080
+npm install
+npm run dev                      # :8080 (tsx watch)
 
-mvn test                         # unit tests only (none yet)
-mvn verify                       # integration tests (*IT) via Testcontainers
-mvn -DskipTests package          # build the jar without Docker
+npm run typecheck                # tsc --noEmit
+npm test                         # unit + integration tests (Vitest)
+npm run build                    # tsc -> dist/
+npm start                        # node dist/main.js
 ```
 
-### Docker API version
-
-Some newer daemons (e.g. Docker 29) reject the API version Testcontainers negotiates
-(`client version 1.32 is too old`). The build pins `api.version=1.43` via the failsafe
-plugin; override for older daemons:
-
-```bash
-mvn verify -Dtestcontainers.docker.api.version=1.41
-```
-
-Integration tests are named `*IT` and run under the Maven **failsafe** plugin, so
-`mvn package` stays Docker-free. The suite boots a shared `postgres:16-alpine`
-container and exercises the HTTP API and WebSocket flows.
+Integration tests boot the real server against a shared `postgres:16-alpine` container
+(`soundloc-it-postgres`, on port 5439) and exercise the HTTP API, WebSocket flows, the
+content pipeline and the dev seeder. Set `SKIP_IT=true` in CI to run only
+`src/unit.test.ts` on runners without Docker.
 
 ## Frontend
 
@@ -50,7 +42,7 @@ creates files that do not exist and is safe to re-run.
 
 ```bash
 cd backend
-SOUNDLOC_DEV_SEED=true mvn spring-boot:run
+SOUNDLOC_DEV_SEED=true npm run dev
 # or
 SOUNDLOC_DEV_SEED=true docker compose up --build
 ```
@@ -62,7 +54,7 @@ Audio lives in `data/clips/` (gitignored). `audioFile` is relative to `SOUNDLOC_
 
 ```bash
 cd backend
-SOUNDLOC_IMPORT_ENABLED=true mvn spring-boot:run
+SOUNDLOC_IMPORT_ENABLED=true npm run dev
 ```
 
 The importer upserts by `audioFile`, validates coordinates, and fails if a referenced
@@ -85,8 +77,8 @@ Otherwise public OpenStreetMap tiles are used (respect their tile usage policy).
 
 ## Repo scripts / entry points
 
-- `backend/pom.xml` — failsafe + surefire; Testcontainers deps; OTel/Prometheus;
-  logstash encoder.
+- `backend/package.json` — `dev`, `build`, `start`, `typecheck`, `test`.
 - `frontend/package.json` — `dev`, `build`, `preview`, `test`, `test:watch`.
-- `backend/src/main/resources/application.yml` — all tunables.
+- `backend/src/config/properties.ts` — all tunables (environment variables).
+- `backend/sql/` — versioned SQL migrations.
 - `data/manifest.yml` — example clip manifest.

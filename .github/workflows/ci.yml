@@ -15,14 +15,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-node@v4
         with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
-      - name: Build and test (integration tests use Testcontainers)
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install, test and build (integration tests use PostgreSQL in Docker)
         working-directory: backend
-        run: mvn -B -ntp verify
+        run: npm ci && npm test && npm run build
 
   frontend:
     runs-on: ubuntu-latest

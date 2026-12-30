@@ -21,9 +21,8 @@ services:
       db:
         condition: service_healthy
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/soundloc
-      SPRING_DATASOURCE_USERNAME: soundloc
-      SPRING_DATASOURCE_PASSWORD: soundloc
+      PORT: 8080
+      DATABASE_URL: postgresql://soundloc:soundloc@db:5432/soundloc
       SOUNDLOC_MEDIA_DIR: /media/clips
       SOUNDLOC_MANIFEST: /media/manifest.yml
       SOUNDLOC_CORS_ORIGINS: http://localhost:5173,http://localhost:8081

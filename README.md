@@ -3,7 +3,7 @@
 A geography game in the spirit of GeoGuessr — but you locate the world by **sound**.
 Listen to a real field recording, drop a pin on the map, and find out how close you got.
 
-- **Backend:** Java 21, Spring Boot 3, PostgreSQL, Flyway
+- **Backend:** Node.js 22, TypeScript, Fastify, PostgreSQL (SQL migrations), WebSocket
 - **Frontend:** Vue 3, TypeScript, Vite, Pinia, Vue Router, Leaflet + OpenStreetMap
 - **Audio:** Creative Commons field recordings, served from a media volume with HTTP range support
 
@@ -51,7 +51,8 @@ These are deliberately abstract soundscapes, not real recordings.
 
 ```bash
 cd backend
-SOUNDLOC_DEV_SEED=true mvn spring-boot:run
+npm install
+SOUNDLOC_DEV_SEED=true npm run dev
 ```
 
 ## Quick start (Docker Compose)
@@ -79,7 +80,8 @@ The game needs clips. Either:
 ```bash
 docker compose up -d db
 cd backend
-mvn spring-boot:run
+npm install
+npm run dev        # http://localhost:8080
 ```
 
 **Frontend**
@@ -92,20 +94,15 @@ npm run dev        # http://localhost:5173, proxies /api and /media to :8080
 
 ## Testing
 
-Backend integration tests run against a real PostgreSQL container via Testcontainers
-(Docker required). They cover the classic game flow, the daily challenge, accounts/auth,
-and a two-player multiplayer round.
+Backend tests run with Vitest; the integration suites boot the real server against a
+PostgreSQL container (Docker required). They cover the classic game flow, the daily
+challenge, accounts/auth, profiles, the content pipeline, and a two-player multiplayer
+round.
 
 ```bash
 cd backend
-mvn verify
-```
-
-Failsafe runs the `*IT` suites during `verify`; plain `mvn package` stays Docker-free.
-If your daemon rejects the default Docker API version, override it:
-
-```bash
-mvn verify -Dtestcontainers.docker.api.version=1.41
+npm test           # unit + integration tests
+npm run build      # tsc -> dist/
 ```
 
 The frontend has a Vitest suite (utils, stores, components):
@@ -119,11 +116,13 @@ npm test
 
 Two pipelines run the same checks:
 
-- **GitLab** (`.gitlab-ci.yml`): `build` (backend jar + frontend dist), `test`
-  (`mvn verify` with Testcontainers under `docker:27-dind`; set `SKIP_IT=true` to skip on
-  a runner without Docker), and `publish:dockerhub` on the default branch and tags.
-- **GitHub Actions** (`.github/workflows/ci.yml`): `backend` (`mvn verify`), `frontend`
-  (`npm ci && npm run build`), and `docker` (buildx + Docker Hub) on `main`/tags.
+- **GitLab** (`.gitlab-ci.yml`): `build` (backend `dist/` + frontend `dist/`), `test`
+  (`npm test` with PostgreSQL under `docker:27-dind`; set `SKIP_IT=true` to run only the
+  unit tests on a runner without Docker), and `publish:dockerhub` on the default branch
+  and tags.
+- **GitHub Actions** (`.github/workflows/ci.yml`): `backend` (`npm ci && npm test &&
+  npm run build`), `frontend` (`npm ci && npm test && npm run build`), and `docker`
+  (buildx + Docker Hub) on `main`/tags.
 
 Images are pushed to Docker Hub as `<namespace>/soundloc-backend` and
 `<namespace>/soundloc-frontend`: `latest` on the default branch, the git tag for `v*`,
@@ -137,11 +136,9 @@ Credentials (never committed):
 
 ## Observability
 
-- **Backend:** OpenTelemetry tracing (OTLP) via Micrometer, Prometheus metrics at
-  `/actuator/prometheus`, health at `/actuator/health`, and `/api/telemetry/logs` for
-  browser logs. With the `json` Spring profile, logs are emitted as structured JSON and
-  include the current `traceId`/`spanId`, so server logs line up with traces
-  (`SPRING_PROFILES_ACTIVE=json`, which the overlay enables).
+- **Backend:** structured logs with pino (`LOG_JSON=true`, which the overlay enables),
+  Prometheus metrics at `/actuator/prometheus`, health at `/actuator/health`, and
+  `/api/telemetry/logs` for browser logs.
 - **Frontend:** structured logs with pino (`src/lib/logger.ts`); `warn` and above are
   shipped best-effort to the backend, which funnels them into the log stream.
 - **Stack:** `docker-compose.observability.yml` runs the OTel Collector, Jaeger,
@@ -155,8 +152,8 @@ docker compose -f docker-compose.yml -f docker-compose.observability.yml up --bu
 ```
 
 Tracing is **off by default** (`SOUNDLOC_TRACING_SAMPLING=0.0`); the overlay sets it to
-`1.0` and enables OTLP metrics. Point `OTEL_EXPORTER_OTLP_*` at any collector — including
-a managed one — to use your own backend.
+`1.0`. The OTel collector config and Grafana datasource are still in `observability/` if
+you add an OpenTelemetry SDK/exporter to the Node backend.
 
 `/api/telemetry/logs` accepts untrusted browser input: cap and rate-limit it before
 exposing the API publicly, and never log precise guess coordinates.
@@ -185,7 +182,7 @@ clips:
 
    ```bash
    cd backend
-   SOUNDLOC_IMPORT_ENABLED=true mvn spring-boot:run
+   SOUNDLOC_IMPORT_ENABLED=true npm run dev
    ```
 
 The importer upserts by `audioFile`, validates coordinates, and fails loudly if a
@@ -275,7 +272,7 @@ result would otherwise give away today's answers.
 Playing is anonymous by default. Registering associates finished games with an account and
 places your best score on the all-time leaderboard.
 
-- Passwords are hashed with BCrypt; tokens are HS256 and valid for `SOUNDLOC_JWT_TTL_DAYS`
+- Passwords are hashed with scrypt; tokens are HS256 and valid for `SOUNDLOC_JWT_TTL_DAYS`
   (default 30 days).
 - Set a strong `SOUNDLOC_JWT_SECRET` (at least 32 bytes) in production — the built-in
   default is for local development only.
@@ -287,7 +284,7 @@ places your best score on the all-time leaderboard.
 ## Repository layout
 
 ```
-backend/     Spring Boot API (Java 21, Maven)
+backend/     Node.js + TypeScript API (Fastify, PostgreSQL)
 frontend/    Vue 3 + TypeScript SPA (Vite)
 data/        Clip manifest + audio files (audio is gitignored)
 docker-compose.yml
